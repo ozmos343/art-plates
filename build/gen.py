@@ -1,20 +1,32 @@
 #!/usr/bin/env python3
 """Generate static no-JS pages for art-plates and lyrics-database.
 
-Reads only the copies in ~/workspace/vercel-apps/<project>/.
+Reads the project copies under the workspace root (ART_PLATES_WORKSPACE_ROOT,
+default ~/workspace/vercel-apps — the taskitus monorepo copy, until the
+collector exists; point it at a checkout containing art-plates/ +
+lyrics-database/ to run against other copies).
 Reuses each index.html's <style> verbatim (now the tiny tokens/overrides
 block; layout lives in assets/site.css) and emits the shared engine tags
 (assets/shared/) + assets/site.js instead of copying background scripts.
 Plate panel HTML is produced by a Python port of the JS renderMeta(),
 verified byte-identical against the original JS run in node.
+
+Site urls: HUB_URL (default https://casuconsulto.click) is stamped into
+every generated plate/lyric page (hub link) and asserted present; the
+head-theme guard is read from the source index.html by content (the
+script block containing data-theme), and page_shell emits the
+site-config.js loader before it, so the generated pages use
+SITE_CONFIG.themeKey like the viewer does.
 """
 import html as htmllib
 import json
+import os
 import re
 import unicodedata
 from pathlib import Path
 
-WS = Path("/home/hatch/workspace/vercel-apps")
+WS = Path(os.environ.get("ART_PLATES_WORKSPACE_ROOT", "/home/hatch/workspace/vercel-apps"))
+HUB_URL = os.environ.get("HUB_URL", "https://casuconsulto.click")
 GEN = Path(__file__).parent  # was /tmp/staticgen; intermediates now live beside this script
 
 # ---------------------------------------------------------------- helpers
@@ -126,8 +138,9 @@ def build_plates():
     scripts = script_blocks(html)
     # index.html now loads the shared engines + site.js by <script src>;
     # static pages emit the same tags (SHARED_TAGS above). Only the
-    # head-theme guard (scripts[0]) is still copied verbatim.
-    head_theme = scripts[0][1]
+    # head-theme guard (the script block containing data-theme) is
+    # still copied verbatim; the site-config loader goes before it.
+    head_theme = next(c for _, c in scripts if 'data-theme' in c)
 
     plates = ["01","02","03","04","05","07","08","09","10","11","12","13",
               "14","15","16","17","18","19","20","21","23","24","25","26","27",
@@ -147,6 +160,7 @@ def build_plates():
         return f"""<!doctype html>
 <html lang="en">
   <head>
+<script src="/assets/shared/js/site-config.js"></script>
 <script>{head_theme}</script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -220,7 +234,7 @@ def build_plates():
         prev_href, next_href = prev_next[num]
         body = f"""<main class="viewer" id="viewer">
       <div class="plate-head">
-        <a class="hub-link" href="https://casuconsulto.click">← all projects</a>
+        <a class="hub-link" href="{HUB_URL}">← all projects</a>
         <h1 id="plateTitle">{title_h1}</h1>
         <p class="count" id="plateCount">{count}</p>
         <p class="note{note_cls}" id="plateNote">{note}</p>
@@ -245,7 +259,7 @@ def build_plates():
     cells.append('<a class="thumb group" href="32.html" aria-label="View plates 29, 30 and 31 photographed together"><img loading="lazy" src="../assets/32.jpg" alt="" /><span class="t-label">29&ndash;31 together</span></a>')
     idx_body = f"""<section class="index-view open" id="indexView" aria-label="Plate index">
       <div class="index-top">
-        <a class="hub-link" href="https://casuconsulto.click">← all projects</a>
+        <a class="hub-link" href="{HUB_URL}">← all projects</a>
         <h2>All plates</h2>
         <p class="count">31 views &middot; 30 plates + group shot &middot; plate 06 analysis only &middot; <a href="../">interactive viewer</a></p>
       </div>
@@ -258,7 +272,7 @@ def build_plates():
     # every static page links back to the hub and navigates by real links
     for f in written:
         html = (outdir / f).read_text()
-        assert 'href="https://casuconsulto.click"' in html, f"{f}: hub link missing"
+        assert f'href="{HUB_URL}"' in html, f"{f}: hub link missing"
         assert 'href="#' not in html, f"{f}: hash link present"
     print("plates: wrote", len(written), "pages:", ", ".join(written))
     return src
@@ -281,7 +295,7 @@ def build_lyrics():
     style = extract_style(html)
     chrome = extract_chrome(html)
     scripts = script_blocks(html)
-    head_theme = scripts[0][1]
+    head_theme = next(c for _, c in scripts if 'data-theme' in c)
     # scripts[1] is <script src="app.js"> (empty); scripts[2]=living, scripts[3]=glyph
     assert scripts[1][0].strip().startswith("src="), scripts[1][0]
     living, glyph = scripts[2][1], scripts[3][1]
@@ -332,6 +346,7 @@ main.static{grid-template-columns:1fr;max-width:920px;margin:0 auto;width:100%}
         return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="/assets/shared/js/site-config.js"></script>
 <script>{head_theme}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

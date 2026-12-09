@@ -1,5 +1,11 @@
 const fs = require('fs');
-const html = fs.readFileSync('/home/hatch/workspace/vercel-apps/art-plates/index.html','utf8');
+const path = require('path');
+// input: the art-plates viewer index.html. ART_PLATES_INDEX_PATH overrides;
+// default is this repo's own index.html (the generator reads the taskitus
+// copy by default — see gen.py — so point the var at that copy when the
+// two differ).
+const INDEX = process.env.ART_PLATES_INDEX_PATH || path.join(__dirname, '..', 'index.html');
+const html = fs.readFileSync(INDEX, 'utf8');
 const start = html.indexOf('var META = ') + 'var META = '.length;
 const end = html.indexOf('</script>', start);
 let lit = html.slice(start, end).trim();
